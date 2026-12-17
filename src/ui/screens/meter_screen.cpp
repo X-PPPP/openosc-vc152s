@@ -441,6 +441,13 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     elements.text(ElementId::Unit, state == DataStatus::Overload || loopOpenScaled ? "" : shownUnit);
     const auto function = context.selecting != dmm::Function::Unknown ? context.selecting
                         : loopActive ? dmm::Function::CurrentLoop : dmm::Functions::identify(result);
+    // While a function selection is in flight the reading is the empty placeholder, whose
+    // currentInput flag is false. Derive the F4 card group from the awaited function instead:
+    // an mA/uA target must keep showing mA signs, not briefly fall back to the mV cards.
+    const bool currentInput = context.selecting != dmm::Function::Unknown
+        ? (function == dmm::Function::MilliampsDc || function == dmm::Function::MilliampsAc ||
+           function == dmm::Function::CurrentLoop)
+        : result.currentInput || function == dmm::Function::CurrentLoop;
     // The high-voltage warning (GitHub #327): the W012 sign after the function sign, in its own colours on
     // every look (meta() places the jacks after it), and the digits and their unit in the warning colour
     // (Default: their own).
@@ -473,7 +480,7 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
                                ? ParameterBar::Count : groups[unsigned(group)];
     char value[24];
     std::snprintf(value, sizeof value, "%s%s", (loopScaled || loopOpenScaled) && *loopCurrent ? "mA" : shownUnit, vfc ? " VFC" : "");
-    cards(function, result.kind == dmm::Kind::DiodeWithBeeper, result.currentInput || function == dmm::Function::CurrentLoop, focus, value);
+    cards(function, result.kind == dmm::Kind::DiodeWithBeeper, currentInput, focus, value);
     elements.text(ElementId::Measurements, "");
     host_.meterSummary().visible(true);
     host_.meterTrend().visible(context.display == 2);
