@@ -50,14 +50,17 @@ env.BuildSources(env.subst("$BUILD_DIR/vendor/fatfs"), str(root / "vendor/fatfs"
 
 if image_kind == "application":
     import cmsis_dsp  # noqa: E402
+    import arabic_script  # noqa: E402
     import font_pack  # noqa: E402
     fonts = generated / "fonts"
     catalog = root / "src/i18n"
     try:
-        language = os.environ.get("OPENOSC_RELEASE_LANGUAGE")
-        if not language and board.default_language != "en":
-            language = board.default_language
-        locales = i18n.release_locales(language) if language else None
+        if (board.default_language != "en" and not os.environ.get("OPENOSC_RELEASE_LANGUAGE")
+                and not os.environ.get("OPENOSC_LANGUAGES")):
+            # VC152S defaults to its factory language beside English instead of the full catalogue.
+            locales = i18n.release_locales(board.default_language)
+        else:
+            locales = i18n.build_locales(os.environ)  # None: the committed catalog of every language.
         if locales is not None:
             catalog = generated / "i18n"
             default = board.default_language if any(loc.code == board.default_language for loc in locales) else "en"
@@ -69,6 +72,10 @@ if image_kind == "application":
                     path.write_text(content, encoding="utf-8")
             env.Prepend(CPPPATH=[str(catalog)])
         font_pack.generate(fonts, locales=locales)
+        # LVGL's bidi pass buffers every drawn line, LTR ones too: only a catalog with an Arabic-script
+        # language (its own name in that script) builds it in.
+        if any(arabic_script.uses_script(locale.name) for locale in locales or i18n.load()):
+            env.Append(CPPDEFINES=[("LV_USE_BIDI", 1)])
     except (OSError, i18n.LocaleError, font_pack.PackError) as error:
         sys.exit(f"Localized firmware: {error}")
     env.BuildSources(env.subst("$BUILD_DIR/i18n"), str(catalog), src_filter=["-<*>", "+<catalog.cpp>"])
@@ -119,4 +126,3 @@ elif image_kind == "recovery":
         print(f"Packaged {output.name}: {output.stat().st_size} bytes")
 
     env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", package_recovery)
-

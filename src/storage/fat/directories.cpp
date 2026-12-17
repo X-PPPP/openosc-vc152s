@@ -19,7 +19,7 @@ bool Checker::directorySector(uint32_t sector, unsigned entries, bool root, unsi
         const bool oldTail = ended && entry[0] == 0xe5 &&
             std::all_of(entry + 1, entry + sizeof entry, [](uint8_t b) { return b == 0; });
         if (erased || oldTail) {
-            if (!repair) ++report_.erasedEntries;
+            if (!repair) { ++report_.erasedEntries; report_.erasedRoot |= root; }
             else {
                 std::memset(buffer_ + i * 32, 0, 32);
                 if (!ended) buffer_[i * 32] = 0xe5;

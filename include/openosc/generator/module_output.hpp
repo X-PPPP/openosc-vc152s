@@ -34,9 +34,19 @@ public:
     // OFF whenever the module may not be off: ON asked, or not acknowledged as off (the boot, after
     // a timeout or a stuck UART) - so a failed OFF is tried again; not again while one is queued.
     void disable();
-    // ZT706S uses the idle module output for its reference (GitHub #230).
-    // VC152S drives the separate PA6 contact at 1 kHz and 50 % duty whenever Scope allows it.
+    // ZT706S calibration reference (GitHub #230). The module drives the jack with the factory main's
+    // nominal default square (1 kHz, 50 %, 3.0 V) while the user output is off and Scope allows it.
+    // Policy changes replace the queued idle frame, or wait for powered() after a supply cut.
+    // Recovery uses the latest request and policy.
+    // A confirmed reference reports the user's output as OFF.
+    // VC152S has no calibration reference on the module: reference() drives the separate PA6
+    // probe-compensation contact (TIM13, 1 kHz, 50 %) while Scope allows it.
     void reference(bool allowed);
+    // The DMM word without GeneratorControlBits may cut the module's supply: back in Scope the module
+    // gets the current OFF frame again instead of its power-up square (GitHub #572).
+    static constexpr uint16_t BootMs = 200; // Allow the module to start; an unacknowledged frame is retried.
+    void unpowered() { power_ = Power::Off; }
+    void powered(uint32_t now);
     void service();
     bool clockBusy() const { return !link_.suspendable(); }
     bool suspendForClock();
@@ -89,6 +99,9 @@ private:
     Applied applied_ = Applied::Unknown;
     uint32_t sentEpoch_ = 0;            // The interrupt's TC count when the frame awaiting its ACK ended.
     bool requested_ = false, running_ = false, portFailed_ = false, onWire_ = false;
-    bool reference_ = false;
+    bool reference_ = false;            // ZT706S: OFF plays the reference. VC152S: PA6 probe compensation is on.
+    enum class Power : uint8_t { Ready, Off, Starting };
+    Power power_ = Power::Ready;
+    uint16_t poweredAt_ = 0; // Low bits of the tick keep this state in the driver's existing padding.
 };
 } // namespace openosc::generator
