@@ -494,10 +494,16 @@ static int8_t SCSI_ModeSense6(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *pa
     return -1;
   }
 
-  /* Check If media is write-protected */
+  /* Check If media is write-protected. The response template is shared between calls, so update
+     the WP bit in both directions: a volume released after Recovery's Check FAT must not stay
+     protected in the host's eyes (the old |= kept it set until the next MCU reset). */
   if (((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->IsWriteProtected(lun) != 0)
   {
     MSC_Mode_Sense6_data[2] |= 0x80U;
+  }
+  else
+  {
+    MSC_Mode_Sense6_data[2] &= (uint8_t)~0x80U;
   }
 
   if (params[4] <= len)
@@ -529,10 +535,14 @@ static int8_t SCSI_ModeSense10(USBD_HandleTypeDef *pdev, uint8_t lun, uint8_t *p
     return -1;
   }
 
-  /* Check If media is write-protected */
+  /* Check If media is write-protected. See SCSI_ModeSense6: clear WP when it no longer holds. */
   if (((USBD_StorageTypeDef *)pdev->pUserData[pdev->classId])->IsWriteProtected(lun) != 0)
   {
     MSC_Mode_Sense10_data[3] |= 0x80U;
+  }
+  else
+  {
+    MSC_Mode_Sense10_data[3] &= (uint8_t)~0x80U;
   }
 
   if (params[8] <= len)
@@ -1245,4 +1255,3 @@ static int8_t SCSI_UpdateBotData(USBD_MSC_BOT_HandleTypeDef *hmsc,
 /**
   * @}
   */
-

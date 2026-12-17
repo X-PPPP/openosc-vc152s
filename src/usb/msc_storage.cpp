@@ -29,7 +29,9 @@ int8_t isReady(uint8_t lun) {
     const auto* state = static_cast<const USBD_MSC_BOT_HandleTypeDef*>(openosc::usbDevice.pClassDataCmsit[0]);
     return state && state->scsi_medium_state != SCSI_MEDIUM_EJECTED ? 0 : -1;
 }
-int8_t isProtected(uint8_t lun) { return ready(lun) ? int8_t(storage->readOnly()) : -1; }
+// IsWriteProtected is a yes/no predicate for the SCSI layer, not a three-valued status. In
+// particular a MODE SENSE while the local side owns the disk must not report it as protected.
+int8_t isProtected(uint8_t lun) { return ready(lun) && storage->readOnly() ? 1 : 0; }
 int8_t read(uint8_t lun, uint8_t* data, uint32_t address, uint16_t count) {
     openosc::usbHostClaimed = true;
     if (!ready(lun)) return -1;
@@ -67,4 +69,3 @@ extern "C" void recovery_usb_free(void* pointer) {
 }
 extern "C" void recovery_usb_delay(uint32_t ms) { openosc::Board::delay(ms); }
 extern "C" int recovery_usb_sync(uint8_t lun) { return ready(lun) && storage->sync() ? 0 : -1; }
-
